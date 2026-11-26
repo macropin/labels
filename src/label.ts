@@ -7,10 +7,10 @@
  * drawer front, and a longer one down the inside. The wording reads from in
  * front of the drawer, looking down at its top edge.
  *
- * As printed: for a 16 mm board, 16.2 mm between the legs, with a 2 mm leg in
- * front, an 8 mm leg behind, and 2 mm walls. The wording is D-DIN Bold, 10 mm
- * capitals, sunk 0.6 mm into the top face. The label is as long as the
- * wording plus 4 mm at each end. Every outside edge has a 0.4 mm chamfer.
+ * As printed: 16.2 mm between the legs, with a 2 mm leg in front, an 8 mm
+ * leg behind, and 2 mm walls. The wording is D-DIN Bold, 10 mm capitals,
+ * sunk 0.6 mm into the top face. The label is as long as the wording plus
+ * 4 mm at each end. Every outside edge has a 0.4 mm chamfer.
  *
  * It builds as two bodies: the clip, with the wording cut into it as a pocket,
  * and the wording itself, which fills the pocket flush. Print them together as
@@ -69,7 +69,7 @@ export const defaults = {
   /** Clear space from each end of the wording to the end of the label: exactly that when fitted, at least that when fixed. */
   endMargin: 4,
 
-  /** Inside the U, between the legs: the drawer front's thickness, plus a little clearance. */
+  /** Inside the U, between the legs: the drawer front it fits over. Used as it is: nothing is added for fit. */
   width: 16.2,
 
   /** How far the front leg reaches down the outside of the drawer front, below the top. */
@@ -164,7 +164,7 @@ export const schema: Schema<Params> = {
     min: 1,
     max: 40,
     step: 0.1,
-    help: 'Inside, between the legs: the drawer front’s thickness plus a little clearance. 16.2 mm fits a 16 mm board.',
+    help: 'Inside, between the legs: the drawer front it fits over. Used as it is, with nothing added for fit.',
     group: 'Clip',
   },
   front: {

@@ -12,7 +12,7 @@ Seen end on, the label is an upside-down U. Its top sits on the edge of the draw
 
 | | As printed | Change it in the generator |
 | --- | --- | --- |
-| Width | 16.2 mm inside, between the legs: fits a 16 mm board | 1–40 mm |
+| Width | 16.2 mm inside, between the legs | 1–40 mm |
 | Front leg | 2 mm below the top, down the outside of the drawer front | 0–30 mm |
 | Back leg | 8 mm below the top, down the inside | 0–40 mm |
 | Thickness | 2 mm, the top and both legs | 1.2–4 mm |
@@ -43,7 +43,7 @@ Text thinner than a 0.4 mm nozzle can lay down may not print. The generator warn
 
 ## Fitting
 
-Push the label down over the top edge of the drawer front, the short leg on the outside. The width is the board's thickness plus 0.2 mm, so it slides on and stays put. For a tighter or looser fit, change the width by a tenth of a millimetre at a time.
+Push the label down over the top edge of the drawer front, the short leg on the outside. The gap between the legs is exactly the width you set, with nothing added for fit, so set it to suit your drawer front.
 
 ## Getting the files
 
