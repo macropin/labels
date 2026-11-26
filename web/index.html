@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drawer label generator</title>
+    <meta
+      name="description"
+      content="Make 3D-printable drawer labels: type the wording, fit the clip to your drawer, and download the label and its inlaid text as separate STL files for a two-colour print."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 9h26v5h-3v-2H6v8H3z' fill='%23f5c400'/%3E%3Crect x='9' y='12.5' width='14' height='2' rx='1' fill='%23f5c400'/%3E%3C/svg%3E"
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">STL generator</p>
+        <h1>Drawer labels</h1>
+        <p class="lede">
+          A clip that hangs over the top edge of a drawer front, with its wording inlaid flush in a
+          second colour. Type the text, fit the clip to your drawer, and download the label and the
+          text as two STL files. Everything is built here in your browser: nothing is uploaded.
+        </p>
+      </div>
+      <a class="repo" href="https://github.com/macropin/drawerlabels">Source and docs on GitHub</a>
+    </header>
+
+    <main class="workspace">
+      <section class="panel" aria-label="Settings">
+        <form id="params" class="params" novalidate></form>
+        <div class="actions">
+          <a id="download-body" class="button primary" aria-disabled="true">Label STL</a>
+          <a id="download-text" class="button primary" aria-disabled="true">Text STL</a>
+          <button id="download-step" class="button" type="button" disabled title="Both bodies, in their colours">
+            STEP
+          </button>
+          <span class="spacer"></span>
+          <button id="reset" class="button quiet" type="button" disabled>Reset</button>
+          <button id="copy-link" class="button quiet" type="button">Copy link</button>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <ul id="notes" class="notes" hidden></ul>
+        <p class="print-hint">
+          Load both files together as one object, one filament each. They lie text face down, as
+          they print: no supports. Make the inlay depth a multiple of your layer height.
+        </p>
+      </section>
+
+      <section class="preview" aria-label="Preview">
+        <div id="viewer" class="viewer"></div>
+        <div id="preview-overlay" class="overlay" hidden></div>
+        <div class="preview-bar">
+          <span id="readout" class="readout"></span>
+          <span class="swatches">
+            <label class="swatch" title="Label colour, for the preview and the STEP file">
+              <input id="colour-body" type="color" value="#f2f2ee" />
+              <span>Label</span>
+            </label>
+            <label class="swatch" title="Text colour, for the preview and the STEP file">
+              <input id="colour-text" type="color" value="#1d1f24" />
+              <span>Text</span>
+            </label>
+          </span>
+          <button id="reset-view" type="button" class="button quiet small">Reset view</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="kernel-status" class="kernel" data-state="loading">Geometry kernel: starting</span>
+      <span>
+        Set in <a href="https://fontlibrary.org/en/font/d-din">D-DIN</a> by Datto (SIL OFL 1.1). Built
+        with <a href="https://github.com/andymai/brepjs">brepjs</a> on OpenCascade
+        (<a href="https://github.com/andymai/occt-wasm">occt-wasm</a>, LGPL-2.1). Drag the preview to
+        turn it; scroll or pinch to zoom.
+      </span>
+    </footer>
+
+    <noscript>
+      <p class="noscript">
+        The generator needs JavaScript. To build the files from source instead, see
+        <a href="https://github.com/macropin/drawerlabels">GitHub</a>.
+      </p>
+    </noscript>
+  </body>
+</html>

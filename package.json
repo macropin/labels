@@ -1,0 +1,29 @@
+{
+  "name": "drawerlabels",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Parametric 3D-printable drawer labels: a U-shaped clip that hangs over a drawer front, with inlaid text",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "verify": "make verify",
+    "render": "make render",
+    "preview": "make preview",
+    "export": "make export"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/three": "0.187.0",
+    "brepjs-cad": "0.178.2",
+    "typescript": "6.0.3",
+    "vite": "8.3.6"
+  },
+  "dependencies": {
+    "brepjs": "20.13.2",
+    "occt-wasm": "5.11.0",
+    "three": "0.187.0"
+  }
+}

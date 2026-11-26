@@ -1,0 +1,7 @@
+.DS_Store
+context/
+node_modules/
+out/
+web/dist/
+
+# media/ is tracked — it holds the README previews
