@@ -16,6 +16,7 @@
  * between a few forms numbers its options. Either way a set of them goes in a
  * URL as it is.
  */
+import type { Shape3D } from 'brepjs';
 
 interface CommonSpec {
   /** Field label, in sentence case. */
@@ -95,6 +96,29 @@ export type Schema<P> = { readonly [K in keyof P]?: ParamSpec };
 
 /** Whether a toggle is on. */
 export const on = (value: number): boolean => value !== 0;
+
+/** A body's declared intent, as `brep verify --check` asserts it. */
+export interface Expected {
+  readonly volume: number;
+  readonly bounds: Readonly<Record<'xMin' | 'xMax' | 'yMin' | 'yMax' | 'zMin' | 'zMax', number>>;
+  readonly tolerancePct: number;
+}
+
+/**
+ * One of the bodies a label prints as: an STL file of its own, in one of the
+ * two filaments. They share one coordinate frame, so a slicer that loads them
+ * together puts each in its place.
+ */
+export interface Body {
+  /** In its file name: drawer-label-m4-screws-<id>.stl. */
+  readonly id: string;
+  /** On its download button, and in the STEP file. */
+  readonly name: string;
+  /** Which filament it prints in: the label's own, or the text's. */
+  readonly filament: 'body' | 'text';
+  readonly build: () => Shape3D;
+  readonly expected: Expected;
+}
 
 /** A parameter combination that would build an unprintable or broken part. */
 export class DesignError extends Error {

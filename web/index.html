@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Drawer label generator</title>
+    <title>Label generator</title>
     <meta
       name="description"
-      content="Make 3D-printable drawer labels: type the wording, fit the clip to your drawer, and download the label and its inlaid text as separate STL files for a two-colour print."
+      content="Make 3D-printable drawer labels and keyrings: type the wording, fit the label, and download it and its inlaid text as separate STL files for a two-colour print."
     />
     <meta name="color-scheme" content="light dark" />
     <link
@@ -19,11 +19,11 @@
     <header class="masthead">
       <div>
         <p class="eyebrow">STL generator</p>
-        <h1>Drawer labels</h1>
+        <h1>Labels</h1>
         <p class="lede">
-          A clip that hangs over the top edge of a drawer front, with its wording inlaid flush in a
-          second colour. Type the text, fit the clip to your drawer, and download the label and the
-          text as two STL files. Everything is built here in your browser: nothing is uploaded.
+          Drawer labels and keyrings, with their wording inlaid flush in a second colour. Pick one,
+          type the text, size it, and download the label and its text as STL files. Everything is
+          built here in your browser: nothing is uploaded.
         </p>
       </div>
       <a class="repo" href="https://github.com/macropin/labels">Source and docs on GitHub</a>
@@ -31,11 +31,14 @@
 
     <main class="workspace">
       <section class="panel" aria-label="Settings">
+        <div class="kind-head">
+          <div id="kinds" class="kinds" role="radiogroup" aria-label="Kind of label"></div>
+          <p id="kind-summary" class="kind-summary"></p>
+        </div>
         <form id="params" class="params" novalidate></form>
         <div class="actions">
-          <a id="download-body" class="button primary" aria-disabled="true">Label STL</a>
-          <a id="download-text" class="button primary" aria-disabled="true">Text STL</a>
-          <button id="download-step" class="button" type="button" disabled title="Both bodies, in their colours">
+          <span id="downloads" class="downloads"></span>
+          <button id="download-step" class="button" type="button" disabled title="Every body, in its colour">
             STEP
           </button>
           <span class="spacer"></span>
@@ -44,10 +47,7 @@
         </div>
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <ul id="notes" class="notes" hidden></ul>
-        <p class="print-hint">
-          Load both files together as one object, one filament each. They lie text face down, as
-          they print: no supports. Make the inlay depth a multiple of your layer height.
-        </p>
+        <p id="print-hint" class="print-hint"></p>
       </section>
 
       <section class="preview" aria-label="Preview">

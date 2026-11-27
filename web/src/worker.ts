@@ -1,7 +1,7 @@
 // The geometry worker. Loads the OpenCascade kernel and the fonts, then builds
-// the label on request and returns its two bodies as STL files, or both in one
-// STEP. Everything here runs off the page's main thread: a build can take a
-// second or more.
+// a label of any kind on request and returns each of its bodies as an STL
+// file, or all of them in one STEP. Everything here runs off the page's main
+// thread: a build can take a second or more.
 
 import {
   exportAssemblySTEP,
@@ -18,24 +18,31 @@ import kernelUrl from 'occt-wasm/dist/occt-wasm.wasm?url';
 
 import { fonts } from '../../src/fonts.js';
 import { registerFont } from '../../src/typeset.js';
-import { defaults, design, schema, type Params as LabelParams } from '../../src/label.js';
-import { DesignError } from '../../src/params.js';
+import { isKind, labels, type Built as Design } from '../../src/labels.js';
+import { DesignError, type Expected } from '../../src/params.js';
 import { fontUrl } from './fonts.js';
-import type { BuildRequest, Catalogue, WorkerMessage } from './protocol.js';
+import type { BuildRequest, BuiltBody, Catalogue, WorkerMessage } from './protocol.js';
 
 function send(message: WorkerMessage, transfer: Transferable[] = []): void {
   postMessage(message, { transfer });
 }
 
-// The form first, so the page can draw it while the kernel downloads.
+// The forms first, so the page can draw them while the kernel downloads.
 send({
   type: 'catalogue',
   catalogue: {
-    defaults: { ...defaults },
-    schema: Object.fromEntries(
-      Object.entries(schema).filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] =>
-        Boolean(entry[1]),
-      ),
+    kinds: Object.fromEntries(
+      Object.entries(labels).map(([kind, module]) => [
+        kind,
+        {
+          defaults: { ...module.defaults },
+          schema: Object.fromEntries(
+            Object.entries(module.schema).filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] =>
+              Boolean(entry[1]),
+            ),
+          ),
+        },
+      ]),
     ),
   } satisfies Catalogue,
 });
@@ -149,9 +156,9 @@ async function fetchKernel(): Promise<ArrayBuffer> {
 
 interface Built {
   key: string;
-  body: Shape3D;
-  text: Shape3D;
-  design: ReturnType<typeof design>;
+  /** Each of the design's bodies, built, in the same order. */
+  shapes: Shape3D[];
+  design: Design;
   warning: string | undefined;
 }
 
@@ -172,30 +179,30 @@ onmessage = async (event: MessageEvent<BuildRequest>) => {
   await handle(request);
 };
 
-function build(params: BuildRequest['params']): Built {
-  const key = JSON.stringify(params);
+function build(kind: string, params: BuildRequest['params']): Built {
+  const key = JSON.stringify([kind, params]);
   if (last?.key === key) return last;
-  const built = design({ ...defaults, ...params } as LabelParams);
-  const body = built.body();
-  const text = built.text();
-  const warning = check(body, built.expected.body) ?? check(text, built.expected.text);
-  last = { key, body, text, design: built, warning };
+  if (!isKind(kind)) throw new Error(`there is no kind of label called ${kind}`);
+  const module = labels[kind];
+  const built = module.design({ ...module.defaults, ...params });
+  const shapes = built.bodies.map((body) => body.build());
+  let warning: string | undefined;
+  for (const [i, body] of built.bodies.entries()) warning ??= check(shapes[i]!, body.expected);
+  last = { key, shapes, design: built, warning };
   return last;
 }
 
 async function handle(request: BuildRequest): Promise<void> {
   const started = performance.now();
   try {
-    const built = build(request.params);
+    const built = build(request.kind, request.params);
+    const { bodies } = built.design;
 
     if (request.type === 'step') {
       const colours = request.colours ?? { body: '#f2f2ee', text: '#1d1f24' };
       const blob = unwrap(
         exportAssemblySTEP(
-          [
-            { shape: built.body, name: 'Label', color: colours.body },
-            { shape: built.text, name: 'Text', color: colours.text },
-          ],
+          bodies.map((body, i) => ({ shape: built.shapes[i]!, name: body.name, color: colours[body.filament] })),
           { unit: 'MM' },
         ),
       );
@@ -205,20 +212,25 @@ async function handle(request: BuildRequest): Promise<void> {
     }
 
     const stl = async (shape: Shape3D) => (await unwrap(exportSTL(shape, { binary: true })).arrayBuffer());
-    const [body, text] = await Promise.all([stl(built.body), stl(built.text)]);
-    const { size, capHeight, notes } = built.design;
+    const files = await Promise.all(built.shapes.map(stl));
+    const out: BuiltBody[] = bodies.map((body, i) => ({
+      id: body.id,
+      name: body.name,
+      filament: body.filament,
+      file: files[i]!,
+    }));
+    const { size, capHeight, backCapHeight, notes } = built.design;
     send(
       {
         type: 'built',
         id: request.id,
         ms: performance.now() - started,
-        size: { ...size, capHeight },
-        notes,
+        size: { ...size, capHeight, backCapHeight },
+        notes: [...notes],
         warning: built.warning,
-        body,
-        text,
+        bodies: out,
       },
-      [body, text],
+      files,
     );
   } catch (error) {
     const isDesign = error instanceof DesignError;
@@ -231,13 +243,6 @@ async function handle(request: BuildRequest): Promise<void> {
         : `The geometry kernel couldn't build this combination. Try nudging one of the values. (${describe(error)})`,
     });
   }
-}
-
-/** A body's declared intent, as `brep verify --check` asserts it. */
-interface Expected {
-  volume: number;
-  bounds: Record<'xMin' | 'xMax' | 'yMin' | 'yMax' | 'zMin' | 'zMax', number>;
-  tolerancePct: number;
 }
 
 /**

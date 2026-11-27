@@ -4,19 +4,25 @@ import type { ParamSpec, Value } from '../../src/params.js';
 
 export type Params = Record<string, Value>;
 
-/** What the page needs to draw the form: the defaults and what may change. */
-export interface Catalogue {
+/** What the page needs to draw a kind of label's form: its defaults and what may change. */
+export interface KindData {
   defaults: Params;
   schema: Record<string, ParamSpec>;
 }
 
+/** Every kind of label's form, by its id in src/labels.ts. */
+export interface Catalogue {
+  kinds: Record<string, KindData>;
+}
+
 /**
- * Build the label: both bodies as STL, for the preview and the downloads; or
- * both in one STEP, from the same parameters.
+ * Build a label: each of its bodies as STL, for the preview and the
+ * downloads; or all of them in one STEP, from the same parameters.
  */
 export interface BuildRequest {
   type: 'stl' | 'step';
   id: number;
+  kind: string;
   params: Params;
   /** For the STEP's colours. */
   colours?: { body: string; text: string };
@@ -28,6 +34,16 @@ export interface BuiltSize {
   width: number;
   height: number;
   capHeight: number;
+  /** When it has text on the back. */
+  backCapHeight?: number | undefined;
+}
+
+/** One body's STL, and which filament it prints in. */
+export interface BuiltBody {
+  id: string;
+  name: string;
+  filament: 'body' | 'text';
+  file: ArrayBuffer;
 }
 
 export type WorkerMessage =
@@ -47,8 +63,8 @@ export type WorkerMessage =
       notes: string[];
       /** Set when a body doesn't match its declared intent. */
       warning?: string;
-      body: ArrayBuffer;
-      text: ArrayBuffer;
+      /** The label's own body first, then its text. */
+      bodies: BuiltBody[];
     }
   | { type: 'step'; id: number; file: ArrayBuffer }
   | {

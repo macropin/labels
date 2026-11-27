@@ -40,7 +40,7 @@ import {
 
 import { fontInfo, fonts } from './fonts.js';
 import { layout, type Layout } from './typeset.js';
-import { atLeast, DesignError, round, type Schema, type Values } from './params.js';
+import { atLeast, DesignError, round, type Body, type Schema, type Values } from './params.js';
 import { single } from './solid.js';
 
 // ---------------------------------------------------------------------------
@@ -439,7 +439,13 @@ export function design(params: Params = defaults) {
     },
   };
 
+  const bodies: Body[] = [
+    { id: 'label', name: 'Label', filament: 'body', build: body, expected: expected.body },
+    { id: 'text', name: 'Text', filament: 'text', build: inlay, expected: expected.text },
+  ];
+
   return {
+    bodies,
     body,
     text: inlay,
     expected,

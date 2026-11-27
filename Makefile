@@ -1,9 +1,11 @@
-# labels — 3D-printable drawer labels, with inlaid text.
+# labels — 3D-printable drawer labels and keyrings, with inlaid text.
 #
-# The label is src/label.ts; it builds as two bodies, each with a
-# src/<name>.brep.ts entry for the brepjs CLI: label-body (the clip) and
-# label-text (the inlay). Targets act on both, or on one with PART=<name>
-# (e.g. `make verify PART=label-text`). Requires Node 24+ (`brew install node`).
+# The drawer label is src/label.ts and the keyring src/keyring.ts. Each builds
+# as several bodies, each with a src/<name>.brep.ts entry for the brepjs CLI:
+# label-body (the clip) and label-text (its inlay); keyring-body (the tag),
+# keyring-text and keyring-back (its inlays). Targets act on every body, or on
+# one with PART=<name> (e.g. `make verify PART=label-text`). Requires Node 24+
+# (`brew install node`).
 
 PARTS   := $(patsubst src/%.brep.ts,%,$(wildcard src/*.brep.ts))
 PART    ?=
@@ -12,6 +14,9 @@ OUT     := out
 MEDIA   := media
 BREP    := npx brep
 PREVIEW_WIDTH := 760
+# The README's pictures: media/<name>.png, each the generator's preview of that
+# kind of label at its defaults (label is the drawer label, the first kind).
+PICTURES ?= label keyring
 
 .DEFAULT_GOAL := help
 
@@ -38,10 +43,10 @@ verify: node_modules
 		$(BREP) verify src/$$p.brep.ts --check --json $(OUT)/$$p/report.json; \
 	done
 
-## labels: write STL pairs for your own text: make labels TEXT='M3 NUTS', or FILE=drawers.txt (a label a line); ARGS='--textHeight=8'
+## labels: write the STLs for your own text: make labels TEXT='M3 NUTS', or FILE=drawers.txt (a label a line); TYPE=keyring; ARGS='--textHeight=8'
 labels: node_modules
-	@test -n "$(TEXT)$(FILE)" || { echo "usage: make labels TEXT='M3 NUTS' | FILE=drawers.txt  [ARGS='--font=2 --lengthMode=1 --length=60']"; exit 2; }
-	node scripts/export-labels.mjs --out=$(OUT)/labels $(ARGS) $(if $(FILE),--file="$(FILE)") $(if $(TEXT),"$(TEXT)")
+	@test -n "$(TEXT)$(FILE)" || { echo "usage: make labels TEXT='M3 NUTS' | FILE=drawers.txt  [TYPE=keyring] [ARGS='--font=2 --lengthMode=1 --length=60']"; exit 2; }
+	node scripts/export-labels.mjs --out=$(OUT)/labels $(if $(TYPE),--type=$(TYPE)) $(ARGS) $(if $(FILE),--file="$(FILE)") $(if $(TEXT),"$(TEXT)")
 
 ## export: write STEP + STL of the default label behind a validity gate
 export: node_modules
@@ -57,28 +62,31 @@ render: node_modules
 		$(BREP) verify src/$$p.brep.ts --check --snapshot $(OUT)/$$p/shots; \
 	done
 
-## media: render the README's picture from the web generator's preview (needs Chrome)
+## media: render the README's pictures from the web generator's preview (needs Chrome); PICTURES=keyring for one
 media: node_modules
 	@mkdir -p $(OUT) $(MEDIA)
-	node scripts/render-preview.mjs --out=$(OUT)/preview.png
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $(OUT)/preview.png \
-			-fuzz 4% -trim +repage \
-			-bordercolor 'srgb(207,212,220)' -border 48 \
-			-filter Lanczos -resize $(PREVIEW_WIDTH)x \
-			-strip -define png:exclude-chunks=date,time \
-			$(MEDIA)/label.png && echo "picture -> $(MEDIA)/label.png"; \
-	else \
-		cp $(OUT)/preview.png $(MEDIA)/label.png; \
-		echo "picture -> $(MEDIA)/label.png (untrimmed: install imagemagick to crop)"; \
-	fi
+	@set -e; for pic in $(PICTURES); do \
+		case $$pic in label) hash= ;; *) hash=$$pic ;; esac; \
+		node scripts/render-preview.mjs --out=$(OUT)/$$pic-preview.png --hash=$$hash; \
+		if command -v magick >/dev/null 2>&1; then \
+			magick $(OUT)/$$pic-preview.png \
+				-fuzz 4% -trim +repage \
+				-bordercolor 'srgb(207,212,220)' -border 48 \
+				-filter Lanczos -resize $(PREVIEW_WIDTH)x \
+				-strip -define png:exclude-chunks=date,time \
+				$(MEDIA)/$$pic.png && echo "picture -> $(MEDIA)/$$pic.png"; \
+		else \
+			cp $(OUT)/$$pic-preview.png $(MEDIA)/$$pic.png; \
+			echo "picture -> $(MEDIA)/$$pic.png (untrimmed: install imagemagick to crop)"; \
+		fi; \
+	done
 
 ## preview: open the live viewer for PART, re-evaluating on save
 preview: node_modules
 	@test -n "$(PART)" || { echo "usage: make preview PART=<name>  (one of: $(PARTS))"; exit 2; }
 	$(BREP) preview src/$(PART).brep.ts --watch
 
-## sweep: build the label at the limits of every setting the web generator offers, and every character
+## sweep: build each kind of label at the limits of every setting the web generator offers, and every character
 sweep: node_modules
 	node scripts/sweep-params.mjs
 

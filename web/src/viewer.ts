@@ -1,8 +1,9 @@
-// The 3D preview: draws the two STL files the user is about to download, the
-// clip and its text, in their two colours. Renders on demand, not in a loop.
+// The 3D preview: draws the STL files the user is about to download, the
+// label and its text, in their two colours. Renders on demand, not in a loop.
 //
-// The files lie as they print, text face down on the bed. The preview turns
-// them the right way up, as the label sits on a drawer, so the text shows.
+// The files lie as they print. A drawer label prints text face down, so the
+// preview turns it the right way up, as it sits on a drawer, so the text
+// shows; a keyring prints front up, as it is shown.
 
 import {
   AmbientLight,
@@ -31,12 +32,25 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 export interface Measured {
   /** Bounding box, X × Y × Z in mm. */
   size: [number, number, number];
-  /** In mm³, from the triangles: the clip and the text. */
+  /** In mm³, from the triangles: the label's own body, and all its text. */
   volume: { body: number; text: number };
 }
 
-/** Looking down on the label from in front of the drawer and off its right end, so the U shows. Z up. */
-const VIEW = new Vector3(0.95, -1.05, 0.95).normalize();
+/** How to show a label. */
+export interface ShowOptions {
+  /** Move the camera to fit it: on first showing, or when its size changes a lot, not for every edit. */
+  frame: boolean;
+  /** Turn the files over, from as printed to as used. */
+  turnOver: boolean;
+  /** Where the camera looks from, Z up. */
+  view: readonly [number, number, number];
+}
+
+/** One body's file, and which filament it prints in. */
+export interface BodyFile {
+  file: ArrayBuffer;
+  filament: 'body' | 'text';
+}
 
 /** Edges sharper than this get drawn as lines. */
 const EDGE_ANGLE = 28;
@@ -60,8 +74,10 @@ export class Viewer {
   readonly #bodyMaterial = material();
   readonly #textMaterial = material();
   readonly #edgeMaterial = new LineBasicMaterial({ transparent: true, opacity: 0.35 });
-  /** Turned over: from as printed to as fitted. */
+  /** Turned over, for a label that prints upside down: from as printed to as fitted. */
   readonly #label = new Group();
+  /** Looking down on a drawer label from in front of the drawer and off its right end, so the U shows. */
+  #view = new Vector3(0.95, -1.05, 0.95).normalize();
   #grid: GridHelper | undefined;
   #gridColours: [string, string] = ['#555', '#333'];
   #pending = false;
@@ -75,7 +91,6 @@ export class Viewer {
     const key = new DirectionalLight(0xffffff, 2.0);
     key.position.set(0.4, 0.6, 1);
     this.#camera.add(key);
-    this.#label.rotation.x = Math.PI;
     this.#scene.add(
       this.#camera,
       this.#label,
@@ -107,32 +122,33 @@ export class Viewer {
     this.render();
   }
 
-  /**
-   * Shows the label from its two STL files and returns its size and volume.
-   * `frame` moves the camera to fit it: on first showing, or when its size
-   * changes a lot, not for every edit.
-   */
-  show(body: ArrayBuffer, text: ArrayBuffer, frame: boolean): Measured {
+  /** Shows the label from its STL files, and returns its size and volume. */
+  show(bodies: readonly BodyFile[], options: ShowOptions): Measured {
     const loader = new STLLoader();
-    const bodyGeometry = loader.parse(body);
-    const textGeometry = loader.parse(text);
+    const volume = { body: 0, text: 0 };
 
     this.clear();
-    this.#label.add(
-      new Mesh(bodyGeometry, this.#bodyMaterial),
-      new LineSegments(new EdgesGeometry(bodyGeometry, EDGE_ANGLE), this.#edgeMaterial),
-      new Mesh(textGeometry, this.#textMaterial),
-    );
+    this.#label.rotation.x = options.turnOver ? Math.PI : 0;
+    this.#view = new Vector3(...options.view).normalize();
+    for (const { file, filament } of bodies) {
+      const geometry = loader.parse(file);
+      volume[filament] += volumeOf(geometry);
+      if (filament === 'body') {
+        this.#label.add(
+          new Mesh(geometry, this.#bodyMaterial),
+          new LineSegments(new EdgesGeometry(geometry, EDGE_ANGLE), this.#edgeMaterial),
+        );
+      } else {
+        this.#label.add(new Mesh(geometry, this.#textMaterial));
+      }
+    }
     const box = this.#box();
     this.#placeGrid(box);
-    if (frame) this.#frame(box);
+    if (options.frame) this.#frame(box);
     this.render();
 
     const size = box.getSize(new Vector3());
-    return {
-      size: [size.x, size.y, size.z],
-      volume: { body: volumeOf(bodyGeometry), text: volumeOf(textGeometry) },
-    };
+    return { size: [size.x, size.y, size.z], volume };
   }
 
   clear(): void {
@@ -170,7 +186,7 @@ export class Viewer {
     const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.#camera.aspect));
     const distance = (sphere.radius / Math.sin(fit / 2)) * 1.08;
     this.#controls.target.copy(sphere.center);
-    this.#camera.position.copy(sphere.center).addScaledVector(VIEW, distance);
+    this.#camera.position.copy(sphere.center).addScaledVector(this.#view, distance);
     this.#camera.near = distance / 100;
     this.#camera.far = distance * 100;
     this.#camera.updateProjectionMatrix();

@@ -1,6 +1,6 @@
-// The page: type the label's text, change its dimensions, preview it and
-// download its two bodies. Every label, at its defaults too, is built in
-// ./worker.ts.
+// The page: pick a kind of label, type its text, change its dimensions,
+// preview it and download its bodies. Every label, at its defaults too, is
+// built in ./worker.ts.
 
 import './style.css';
 
@@ -16,7 +16,8 @@ import {
   type Value,
 } from '../../src/params.js';
 import { fontUrl } from './fonts.js';
-import type { BuildRequest, BuiltSize, Catalogue, Params, WorkerMessage } from './protocol.js';
+import { kindInfo, kinds, type KindInfo } from './kinds.js';
+import type { BuildRequest, BuiltBody, BuiltSize, Catalogue, KindData, Params, WorkerMessage } from './protocol.js';
 import { Viewer, type Measured } from './viewer.js';
 
 /** Wait this long after the last change before building. */
@@ -29,9 +30,10 @@ function element<T extends HTMLElement>(id: string): T {
 }
 
 const ui = {
+  kinds: element('kinds'),
+  summary: element('kind-summary'),
   form: element<HTMLFormElement>('params'),
-  body: element<HTMLAnchorElement>('download-body'),
-  text: element<HTMLAnchorElement>('download-text'),
+  downloads: element('downloads'),
   step: element<HTMLButtonElement>('download-step'),
   reset: element<HTMLButtonElement>('reset'),
   copy: element<HTMLButtonElement>('copy-link'),
@@ -43,6 +45,7 @@ const ui = {
   kernel: element('kernel-status'),
   colourBody: element<HTMLInputElement>('colour-body'),
   colourText: element<HTMLInputElement>('colour-text'),
+  hint: element('print-hint'),
 };
 
 // ---------------------------------------------------------------------------
@@ -60,11 +63,28 @@ for (const info of fonts) {
 // State
 // ---------------------------------------------------------------------------
 
-/** The defaults and schema, once the worker has sent them. */
+/** Each kind's defaults and schema, once the worker has sent them. */
 let catalogue: Catalogue | undefined;
 
-/** The values changed from their defaults. */
-let changes: Params = {};
+/** The kind of label on the page. */
+let kind: KindInfo = kinds[0]!;
+
+/** The values changed from their defaults, for each kind: switching back keeps them. */
+const changesByKind = new Map<string, Params>();
+
+/** The current kind's changed values. */
+function changed(): Params {
+  return changesByKind.get(kind.id) ?? {};
+}
+
+function setChanged(next: Params): void {
+  changesByKind.set(kind.id, next);
+}
+
+/** The current kind's defaults and schema. */
+function data(): KindData | undefined {
+  return catalogue?.kinds[kind.id];
+}
 
 type KernelState =
   | { state: 'loading'; loaded: number; total: number }
@@ -75,27 +95,29 @@ let kernel: KernelState = { state: 'loading', loaded: 0, total: __KERNEL_BYTES__
 /** What the preview and the download links show: the label at one set of values. */
 let shown: { key: string; measured: Measured } | undefined;
 
-/** The length last framed, so the camera only moves for a big change. */
-let framedLength: number | undefined;
+/** The kind and length last framed, so the camera only moves for a big change. */
+let framed: { kind: string; length: number } | undefined;
 
 function values(): Params {
-  return { ...(catalogue?.defaults ?? {}), ...changes };
+  return { ...(data()?.defaults ?? {}), ...changed() };
 }
 
 /** The changes that apply as the label stands: not a fixed length, once it fits its text. */
 function liveChanges(): Params {
-  if (!catalogue) return changes;
+  const d = data();
+  const changes = changed();
+  if (!d) return changes;
   const all = values();
   return Object.fromEntries(
     Object.entries(changes).filter(([name]) => {
-      const spec = catalogue!.schema[name];
+      const spec = d.schema[name];
       return spec !== undefined && applies(spec, all);
     }),
   );
 }
 
 function stateKey(): string {
-  return JSON.stringify(sorted(liveChanges()));
+  return JSON.stringify([kind.id, sorted(liveChanges())]);
 }
 
 function sorted(params: Params): Params {
@@ -106,22 +128,30 @@ const same = (a: Value, b: Value) =>
   typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : a === b;
 
 // ---------------------------------------------------------------------------
-// The URL: #text=M4%20SCREWS&textHeight=8&...
+// The URL: #text=M4%20SCREWS&textHeight=8 for a drawer label, the first kind,
+// as its links always were; #keyring?text=SHED&back=1 for any other.
 // ---------------------------------------------------------------------------
 
 function readHash(): void {
-  const query = location.hash.slice(1).replace(/^\?/, '');
+  const hash = location.hash.slice(1);
+  const mark = hash.indexOf('?');
+  // No "?": the kind alone, or a drawer label's values alone.
+  const [path, query] =
+    mark >= 0 ? [hash.slice(0, mark), hash.slice(mark + 1)] : hash.includes('=') ? ['', hash] : [hash, ''];
+  kind = kindInfo(decodeURIComponent(path)) ?? kinds[0]!;
   const read: Params = {};
   for (const [name, raw] of new URLSearchParams(query)) read[name] = raw;
-  changes = read;
+  setChanged(read);
   if (catalogue) tidyChanges();
 }
 
 function writeHash(): void {
   const query = new URLSearchParams(
-    Object.entries(sorted(changes)).map(([name, value]) => [name, String(value)]),
+    Object.entries(sorted(changed())).map(([name, value]) => [name, String(value)]),
   ).toString();
-  history.replaceState(null, '', query ? `#${query}` : location.pathname + location.search);
+  const path = kind === kinds[0] ? '' : kind.id;
+  const hash = path && query ? `${path}?${query}` : path || query;
+  history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search);
 }
 
 /**
@@ -129,11 +159,12 @@ function writeHash(): void {
  * clamps the rest into range: a link may have been edited by hand.
  */
 function tidyChanges(): void {
-  if (!catalogue) return;
+  const d = data();
+  if (!d) return;
   const next: Params = {};
-  for (const [name, raw] of Object.entries(changes)) {
-    const spec = catalogue.schema[name];
-    const fallback = catalogue.defaults[name];
+  for (const [name, raw] of Object.entries(changed())) {
+    const spec = d.schema[name];
+    const fallback = d.defaults[name];
     if (!spec || fallback === undefined) continue;
     let value: Value;
     if (spec.kind === 'text') {
@@ -150,7 +181,7 @@ function tidyChanges(): void {
     }
     if (!same(value, fallback)) next[name] = value;
   }
-  changes = next;
+  setChanged(next);
 }
 
 // ---------------------------------------------------------------------------
@@ -238,7 +269,7 @@ function pump(): void {
 }
 
 function requestPreview(): void {
-  const request: BuildRequest = { type: 'stl', id: nextId++, params: liveChanges() };
+  const request: BuildRequest = { type: 'stl', id: nextId++, kind: kind.id, params: liveChanges() };
   previewWanted = { key: stateKey(), request };
   if (kernel.state === 'unavailable') {
     showFailure(`${kernel.message} You can still build the files from source, as the README describes.`);
@@ -273,17 +304,20 @@ function refresh(settle = false): void {
 }
 
 function showBuilt(message: Extract<WorkerMessage, { type: 'built' }>, key: string): void {
-  const frame = framedLength === undefined || Math.abs(message.size.length - framedLength) > framedLength * 0.25;
-  if (frame) framedLength = message.size.length;
-  const measured = viewer.show(message.body, message.text, frame);
+  const { length } = message.size;
+  const frame = framed?.kind !== kind.id || Math.abs(length - framed.length) > framed.length * 0.25;
+  if (frame) framed = { kind: kind.id, length };
+  const measured = viewer.show(message.bodies, { frame, turnOver: kind.turnOver, view: kind.view });
   shown = { key, measured };
   ui.readout.textContent = readout(message.size);
 
   for (const url of objectUrls.splice(0)) URL.revokeObjectURL(url);
-  const body = URL.createObjectURL(new Blob([message.body], { type: 'model/stl' }));
-  const text = URL.createObjectURL(new Blob([message.text], { type: 'model/stl' }));
-  objectUrls.push(body, text);
-  setDownloads({ body, text });
+  const files = message.bodies.map((body) => {
+    const url = URL.createObjectURL(new Blob([body.file], { type: 'model/stl' }));
+    objectUrls.push(url);
+    return { body, url };
+  });
+  setDownloads(files);
 
   setNotes(message.notes);
   if (message.warning) setStatus('warning', message.warning);
@@ -292,7 +326,8 @@ function showBuilt(message: Extract<WorkerMessage, { type: 'built' }>, key: stri
 
 function readout(size: BuiltSize): string {
   const mm = (v: number) => v.toFixed(1);
-  return `${mm(size.length)} × ${mm(size.width)} × ${mm(size.height)} mm · text ${mm(size.capHeight)} mm`;
+  const back = size.backCapHeight === undefined ? '' : `, back ${mm(size.backCapHeight)} mm`;
+  return `${mm(size.length)} × ${mm(size.width)} × ${mm(size.height)} mm · text ${mm(size.capHeight)} mm${back}`;
 }
 
 function showFailure(message: string): void {
@@ -304,25 +339,38 @@ function showFailure(message: string): void {
   setStatus('error', message);
 }
 
-/** Points the STL links at their files, or disables them. */
-function setDownloads(urls: { body: string; text: string } | undefined): void {
-  for (const [link, which] of [
-    [ui.body, 'body'],
-    [ui.text, 'text'],
-  ] as const) {
-    if (urls) {
-      link.href = urls[which];
-      link.download = `${fileStem()}-${which === 'body' ? 'label' : 'text'}.stl`;
-      link.removeAttribute('aria-disabled');
-    } else {
-      link.removeAttribute('href');
-      link.setAttribute('aria-disabled', 'true');
-    }
-  }
-  ui.step.disabled = !urls;
+/**
+ * Draws an STL link for each body, pointing at its file; or, with none, a
+ * disabled link for each body the label will have, until it's built.
+ */
+function setDownloads(files: { body: BuiltBody; url: string }[] | undefined): void {
+  const links = files
+    ? files.map(({ body, url }) => {
+        const link = stlLink(body.name);
+        link.href = url;
+        link.download = `${fileStem()}-${body.id}.stl`;
+        return link;
+      })
+    : kind.bodies(values()).map((name) => {
+        const link = stlLink(name);
+        link.setAttribute('aria-disabled', 'true');
+        return link;
+      });
+  ui.downloads.replaceChildren(...links);
+  ui.step.disabled = !files;
 }
 
-/** The label's name, from its text: m4-screws. */
+function stlLink(name: string): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'button primary';
+  link.textContent = `${name} STL`;
+  link.addEventListener('click', (event) => {
+    if (link.getAttribute('aria-disabled') === 'true') event.preventDefault();
+  });
+  return link;
+}
+
+/** The label's name, from its kind and text: drawer-label-m4-screws. */
 function fileStem(): string {
   const text = String(values().text ?? '');
   const slug = text
@@ -332,7 +380,7 @@ function fileStem(): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40);
-  return `drawer-label-${slug || 'text'}`;
+  return `${kind.stem}-${slug || 'text'}`;
 }
 
 ui.step.addEventListener('click', () => {
@@ -340,6 +388,7 @@ ui.step.addEventListener('click', () => {
   const request: BuildRequest = {
     type: 'step',
     id: nextId++,
+    kind: kind.id,
     params: liveChanges(),
     colours: { body: ui.colourBody.value, text: ui.colourText.value },
   };
@@ -411,12 +460,42 @@ function renderKernel(): void {
 }
 
 // ---------------------------------------------------------------------------
+// The kind picker
+// ---------------------------------------------------------------------------
+
+function renderKinds(): void {
+  ui.kinds.replaceChildren(
+    ...kinds.map((info) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'kind';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(info === kind));
+      button.textContent = info.title;
+      button.addEventListener('click', () => choose(info));
+      return button;
+    }),
+  );
+  ui.summary.textContent = kind.summary;
+  ui.hint.textContent = kind.hint;
+}
+
+function choose(info: KindInfo): void {
+  if (info === kind) return;
+  kind = info;
+  renderKinds();
+  renderForm();
+  refresh();
+}
+
+// ---------------------------------------------------------------------------
 // The form
 // ---------------------------------------------------------------------------
 
 function renderForm(): void {
-  ui.reset.disabled = Object.keys(changes).length === 0;
-  if (!catalogue) {
+  ui.reset.disabled = Object.keys(changed()).length === 0;
+  const d = data();
+  if (!d) {
     ui.form.replaceChildren(note('Loading the settings…'));
     return;
   }
@@ -426,11 +505,11 @@ function renderForm(): void {
   // is drawn; those that don't apply to the label as it stands are hidden, and
   // shown again as other values change, without redrawing what's in use.
   const groups = new Map<string, [string, ParamSpec][]>();
-  for (const entry of Object.entries(catalogue.schema)) {
+  for (const entry of Object.entries(d.schema)) {
     const group = entry[1].group ?? 'Dimensions';
     groups.set(group, [...(groups.get(group) ?? []), entry]);
   }
-  const defaults = catalogue.defaults;
+  const defaults = d.defaults;
   ui.form.replaceChildren(
     ...[...groups].map(([legend, entries]) => fieldset(legend, entries, defaults, disabled)),
   );
@@ -439,18 +518,20 @@ function renderForm(): void {
 
 /** Hides the fields that don't apply as the label stands, and any section left empty. */
 function showApplicable(): void {
-  if (!catalogue) return;
+  const d = data();
+  if (!d) return;
   const all = values();
   for (const row of ui.form.querySelectorAll<HTMLElement>('.field[data-param]')) {
-    const spec = catalogue.schema[row.dataset.param!];
+    const spec = d.schema[row.dataset.param!];
     row.hidden = spec !== undefined && !applies(spec, all);
   }
   for (const set of ui.form.querySelectorAll<HTMLFieldSetElement>('fieldset')) {
     set.hidden = set.querySelector('.field:not([hidden])') === null;
   }
-  // The text box shows the chosen typeface.
-  const input = ui.form.querySelector<HTMLInputElement>('#param-text');
-  if (input) input.style.fontFamily = `${faceName(Number(all.font ?? 0))}, var(--font)`;
+  // The text boxes show the chosen typeface.
+  for (const input of ui.form.querySelectorAll<HTMLInputElement>('.text-input')) {
+    input.style.fontFamily = `${faceName(Number(all.font ?? 0))}, var(--font)`;
+  }
 }
 
 function note(text: string): HTMLElement {
@@ -484,11 +565,11 @@ function field(name: string, spec: ParamSpec, fallback: Value): HTMLElement {
 
 /** Sets a value, dropping it once it's back to its default. */
 function setValue(name: string, next: Value, fallback: Value): void {
-  const updated = { ...changes };
+  const updated = { ...changed() };
   if (same(next, fallback)) delete updated[name];
   else updated[name] = next;
-  changes = updated;
-  ui.reset.disabled = Object.keys(changes).length === 0;
+  setChanged(updated);
+  ui.reset.disabled = Object.keys(updated).length === 0;
   // Other fields may now apply, or stop applying.
   showApplicable();
   refresh(true);
@@ -497,7 +578,7 @@ function setValue(name: string, next: Value, fallback: Value): void {
 /** A line of text. */
 function textField(name: string, spec: TextSpec, fallback: string): HTMLElement {
   const id = `param-${name}`;
-  const value = String(changes[name] ?? fallback);
+  const value = String(changed()[name] ?? fallback);
   const row = document.createElement('div');
   row.className = 'field field-text';
   row.dataset.changed = String(value !== fallback);
@@ -520,7 +601,7 @@ function textField(name: string, spec: TextSpec, fallback: string): HTMLElement 
 
 /** A row of options, for a choice between forms of a feature. */
 function choiceField(name: string, spec: ChoiceSpec, fallback: number): HTMLElement {
-  const value = Number(changes[name] ?? fallback);
+  const value = Number(changed()[name] ?? fallback);
   const row = document.createElement('div');
   row.className = 'field';
   row.dataset.changed = String(!same(value, fallback));
@@ -555,7 +636,7 @@ function choiceField(name: string, spec: ChoiceSpec, fallback: number): HTMLElem
 /** A switch, for a feature the label can leave off. */
 function toggleField(name: string, spec: ToggleSpec, fallback: number): HTMLElement {
   const id = `param-${name}`;
-  const value = Number(changes[name] ?? fallback);
+  const value = Number(changed()[name] ?? fallback);
   const row = document.createElement('div');
   row.className = 'field';
   row.dataset.changed = String(!same(value, fallback));
@@ -581,7 +662,7 @@ function toggleField(name: string, spec: ToggleSpec, fallback: number): HTMLElem
 /** A slider and a number box, for a dimension within its range. */
 function dimensionField(name: string, spec: DimensionSpec, fallback: number): HTMLElement {
   const id = `param-${name}`;
-  const value = Number(changes[name] ?? fallback);
+  const value = Number(changed()[name] ?? fallback);
   const row = document.createElement('div');
   row.className = 'field';
   row.dataset.changed = String(!same(value, fallback));
@@ -685,7 +766,7 @@ for (const input of [ui.colourBody, ui.colourText]) {
 // ---------------------------------------------------------------------------
 
 ui.reset.addEventListener('click', () => {
-  changes = {};
+  setChanged({});
   renderForm();
   refresh();
 });
@@ -703,14 +784,9 @@ ui.copy.addEventListener('click', async () => {
 
 ui.resetView.addEventListener('click', () => viewer.resetView());
 
-for (const link of [ui.body, ui.text]) {
-  link.addEventListener('click', (event) => {
-    if (link.getAttribute('aria-disabled') === 'true') event.preventDefault();
-  });
-}
-
 window.addEventListener('hashchange', () => {
   readHash();
+  renderKinds();
   renderForm();
   refresh();
 });
@@ -719,6 +795,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => view
 
 readHash();
 loadColours();
+renderKinds();
 renderForm();
 renderKernel();
 refresh();

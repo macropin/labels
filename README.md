@@ -1,12 +1,17 @@
-# Drawer labels
+# Labels
 
-3D-printable labels that clip over the top edge of a drawer front, with the wording inlaid flush in a second colour. Nothing is glued or screwed on: the label hangs on the board and lifts off again.
+3D-printable labels with the wording inlaid flush in a second colour:
 
-**[Open the STL generator](https://macropin.github.io/labels/)** to type your text, fit the clip to your drawer, preview it in 3D and download the label and its text as two STL files, all in your browser.
+- [**Drawer labels**](#drawer-labels) clip over the top edge of a drawer front. Nothing is glued or screwed on: the label hangs on the board and lifts off again.
+- [**Keyrings**](#keyrings) are flat tags for a set of keys, with wording on the front and, if you like, the back.
+
+**[Open the STL generator](https://macropin.github.io/labels/)** to pick one, type your text, size it, preview it in 3D and download the label and its text as STL files, all in your browser.
+
+## Drawer labels
 
 ![A drawer label reading M4 SCREWS: black text inlaid in a pale grey U-shaped clip](media/label.png)
 
-## The label
+### The label
 
 Seen end on, the label is an upside-down U. Its top sits on the edge of the drawer front, a short leg runs down the outside, and a longer one down the inside. The wording is on the top face, reading from in front of the drawer as you look down at it.
 
@@ -27,7 +32,7 @@ A fixed length makes a set of labels the same size whatever they say. Text too l
 
 [STL generator](docs/stl-generator.md) lists every setting and what the generator checks.
 
-## Printing
+### Printing
 
 The download is two files, `…-label.stl` and `…-text.stl`, in the same position. Print them together in two colours:
 
@@ -41,9 +46,41 @@ The text shares its layers with the label, so it needs a printer that can change
 
 Text thinner than a 0.4 mm nozzle can lay down may not print. The generator warns when the strokes are under 0.45 mm wide: raise the text height, or pick a bold typeface.
 
-## Fitting
+### Fitting
 
 Push the label down over the top edge of the drawer front, the short leg on the outside. The gap between the legs is exactly the width you set, with nothing added for fit, so set it to suit your drawer front.
+
+## Keyrings
+
+![A keyring tag reading FRONT: black text inlaid in a pale grey tag with a pointed end and a ring hole](media/keyring.png)
+
+### The tag
+
+A rectangle with a triangular point on its left end and a ring hole in the point, every outside corner rounded. The edge is a double bevel: full size at mid-thickness, sloping in to both faces. The front's wording is inlaid in the face that prints on top, and the back's, if it has any, in the face on the bed, so the tag prints flat either way.
+
+| | As printed | Change it in the generator |
+| --- | --- | --- |
+| Rectangle | The wider side's text plus 2 mm at each end, 20 mm tall: 34.4 mm for "FRONT", 44.7 mm long with its point | Fixed 10–150 mm, for a matching set; 14–40 mm tall |
+| Point | 12 mm past the rectangle, before its corner is rounded | 8–40 mm |
+| Ring hole | 4 mm across, at the centroid of the point's triangle | 2–6 mm |
+| Corners | 3 mm radius, on every outside corner | 1.5–6 mm |
+| Thickness | 2 mm | 1.5–4 mm |
+| Bevel | 0.5 mm in from mid-thickness to each face | 0–1 mm |
+| Front text | D-DIN Condensed Bold, 10 mm capitals, centred on the rectangle | Any line of Western European text, four typefaces, 3–16 mm |
+| Back text | Off. On, 10 mm capitals, mirrored to read once the tag is turned over | 3–16 mm, turned over its long edge or end over end |
+| Inlay | Text sunk 0.4 mm into its face, filled flush by the text body | 0.2–0.6 mm |
+
+The back text is mirrored for how you turn the tag over. Over its long edge, the hole stays on the left, so the back reads from the hole as the front does; end over end, the hole goes to the right and the back text ends by it.
+
+A fixed width makes a set of tags the same size whatever they say. Text too long for it is set smaller to fit, each side on its own, and the generator says by how much. Capitals are centred across the face, as on the drawer labels.
+
+The tag is the OpenSCAD keyring label it started as, rebuilt in the same code as the drawer labels: the same outline, bevel, hole and text placement. Two things differ. Text height is the capitals' height, not OpenSCAD's font size. And the text's pockets are cut from the tag, where the OpenSCAD text sat in the tag's faces, overlapping it, for the slicer to sort out.
+
+### Printing
+
+The download is `…-body.stl` and `…-text.stl`, and `…-text-back.stl` with back text, all in the same position. Load them together as one object with several parts, give the body one filament and the text another, and print them as they lie: flat, front up. As printed, the bevel slopes 27° from upright, 0.5 mm over each 1 mm half of the thickness, so nothing needs supports. A deep bevel on a thin tag slopes more: keep it under 45° for a clean underside.
+
+The back text is the first 0.4 mm of the print and the front text the last, two layers each at 0.2 mm. As on the drawer labels, the colour changes within those layers, so it needs a printer that can change filament within a layer, and a single-filament printer can print the body alone, its pockets left to fill with paint.
 
 ## Getting the files
 
@@ -59,10 +96,16 @@ make install
 make labels TEXT='M3 NUTS'
 ```
 
-The two STL files land in `out/labels/`. For a whole set, put one label a line in a text file:
+The STL files land in `out/labels/`. For a whole set, put one label a line in a text file:
 
 ```bash
 make labels FILE=drawers.txt ARGS='--lengthMode=1 --length=60'
+```
+
+`TYPE=keyring` makes keyrings instead, each line of text the front of one:
+
+```bash
+make labels TYPE=keyring TEXT='HOUSE' ARGS="--back=1 --backText='12 YORK ST'"
 ```
 
 `ARGS` takes any of the label's settings by the names the generator's links use, such as `--textHeight=8` or `--font=2`. See [Development](docs/development.md) for the toolchain and the other make targets.

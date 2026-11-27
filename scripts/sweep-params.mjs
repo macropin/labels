@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Builds the label at the limits of every setting the online generator lets a
-// user change, and checks each build as `make verify` does: valid solids that
-// match their declared intent. Both bodies, the clip and the text, each time.
+// Builds each kind of label at the limits of every setting the online
+// generator lets a user change, and checks each build as `make verify` does:
+// valid solids that match their declared intent. Every body, the label's own
+// and its text, each time.
 //
-//   node scripts/sweep-params.mjs
+//   node scripts/sweep-params.mjs [drawer|keyring]
 //
 // For each setting in the label's `schema`, it builds with that setting at its
 // minimum and at its maximum, everything else at its defaults; a toggle's range
@@ -19,7 +20,8 @@
 // means the range in the schema is too wide.
 //
 // Unlike `make verify` this runs in one process, on one kernel, checking with
-// brepjs-cad's own `evaluateExpected`: a few hundred builds take a minute.
+// brepjs-cad's own `evaluateExpected`: the drawer label's few hundred builds
+// take a minute or two, the keyring's few hundred more about five.
 
 import './ts-hooks.mjs';
 
@@ -37,95 +39,113 @@ registerKernel('occt-wasm', OcctWasmAdapter.fromKernel(kernel));
 
 const { applies, DesignError } = await import('../src/params.ts');
 const { registerFontsFromDisk } = await import('../src/fonts-node.ts');
-const label = await import('../src/label.ts');
+const { labels } = await import('../src/labels.ts');
 await registerFontsFromDisk();
 
-const { defaults, schema, sweepFallback } = label;
-const entries = Object.entries(schema);
-
-// Every combination of the choices' options, and of the values of settings
-// others depend on.
-const dependedOn = new Set(entries.flatMap(([, s]) => Object.keys(s.when ?? {})));
-const optionsOf = (spec) => (spec.kind === 'choice' ? spec.options.map((o) => o.value) : [spec.min, spec.max]);
-const contextNames = entries
-  .filter(([name, s]) => s.kind === 'choice' || (dependedOn.has(name) && s.kind !== 'text'))
-  .map(([name]) => name);
-let contexts = [{}];
-for (const name of contextNames) {
-  const spec = schema[name];
-  contexts = contexts.flatMap((context) =>
-    applies(spec, { ...defaults, ...context }) ? optionsOf(spec).map((v) => ({ ...context, [name]: v })) : [context],
-  );
+const only = process.argv[2];
+if (only && !(only in labels)) {
+  console.error(`there is no kind of label called ${only}: ${Object.keys(labels).join(', ')}`);
+  process.exit(2);
 }
-
-/** Each case: the overrides, and whether it may fall back to the least text. */
-const cases = [];
-for (const context of contexts) {
-  cases.push({ overrides: context, fallback: false });
-  const values = { ...defaults, ...context };
-  for (const [name, spec] of entries) {
-    if (contextNames.includes(name) || !applies(spec, values)) continue;
-    if (spec.kind === 'text') {
-      for (const sample of spec.samples) cases.push({ overrides: { ...context, [name]: sample }, fallback: false });
-      continue;
-    }
-    cases.push({ overrides: { ...context, [name]: spec.min }, fallback: true });
-    cases.push({ overrides: { ...context, [name]: spec.max }, fallback: true });
-  }
-}
-
-console.log(`sweep: ${cases.length} labels, ${cases.length * 2} bodies`);
 
 let failed = 0;
+let total = 0;
 let fellBack = 0;
-for (const { overrides, fallback } of cases) {
-  const name = Object.entries(overrides)
-    .map(([k, v]) => `${k} = ${typeof v === 'string' ? JSON.stringify(v) : v}`)
-    .join(', ');
-  let result = attempt(overrides);
-  if (result.refused && fallback) {
-    const first = result.refused;
-    result = attempt({ ...overrides, ...sweepFallback });
-    if (result.ok) {
-      fellBack++;
-      console.log(`  ok    ${name || 'defaults'}  (with the least text: ${first})`);
-      continue;
-    }
-  }
-  if (result.ok) {
-    console.log(`  ok    ${name || 'defaults'}`);
-  } else {
-    failed++;
-    console.log(`  FAIL  ${name || 'defaults'}\n        ${result.refused ?? result.why}`);
-  }
+for (const [kind, label] of Object.entries(labels)) {
+  if (only && kind !== only) continue;
+  sweep(kind, label);
 }
 
-/** Builds the label with `overrides` and checks both bodies. */
-function attempt(overrides) {
-  let built;
-  try {
-    built = label.design({ ...defaults, ...overrides });
-  } catch (error) {
-    if (error instanceof DesignError) return { ok: false, refused: error.message };
-    return { ok: false, why: String(error) };
+/** Builds one kind of label at every limit, and checks every body. */
+function sweep(kind, label) {
+  const { defaults, schema, sweepFallback } = label;
+  const entries = Object.entries(schema).filter(([, spec]) => spec);
+
+  // Every combination of the choices' options, and of the values of settings
+  // others depend on.
+  const dependedOn = new Set(entries.flatMap(([, s]) => Object.keys(s.when ?? {})));
+  const optionsOf = (spec) => (spec.kind === 'choice' ? spec.options.map((o) => o.value) : [spec.min, spec.max]);
+  const contextNames = entries
+    .filter(([name, s]) => s.kind === 'choice' || (dependedOn.has(name) && s.kind !== 'text'))
+    .map(([name]) => name);
+  let contexts = [{}];
+  for (const name of contextNames) {
+    const spec = schema[name];
+    contexts = contexts.flatMap((context) =>
+      applies(spec, { ...defaults, ...context }) ? optionsOf(spec).map((v) => ({ ...context, [name]: v })) : [context],
+    );
   }
-  const problems = [];
-  for (const which of ['body', 'text']) {
-    try {
-      const shape = which === 'body' ? built.body() : built.text();
-      const solids = getSolids(shape);
-      if (which === 'body' && solids.length !== 1) problems.push(`${which}: ${solids.length} solids`);
-      if (!isValid(shape) || solids.some((s) => !isValid(s))) problems.push(`${which}: not a valid solid`);
-      const measured = { volume: unwrap(measureVolume(shape)), bounds: getBounds(shape) };
-      for (const a of evaluateExpected(built.expected[which], measured)) {
-        if (!a.passed) problems.push(`${which} ${a.name}: expected ${round(a.expected)}, got ${round(a.actual)}`);
+
+  /** Each case: the overrides, and whether it may fall back to the least text. */
+  const cases = [];
+  for (const context of contexts) {
+    cases.push({ overrides: context, fallback: false });
+    const values = { ...defaults, ...context };
+    for (const [name, spec] of entries) {
+      if (contextNames.includes(name) || !applies(spec, values)) continue;
+      if (spec.kind === 'text') {
+        for (const sample of spec.samples) cases.push({ overrides: { ...context, [name]: sample }, fallback: false });
+        continue;
       }
-    } catch (error) {
-      if (error instanceof DesignError) return { ok: false, refused: error.message };
-      problems.push(`${which}: ${error instanceof Error ? error.message : String(error)}`);
+      cases.push({ overrides: { ...context, [name]: spec.min }, fallback: true });
+      cases.push({ overrides: { ...context, [name]: spec.max }, fallback: true });
     }
   }
-  return problems.length ? { ok: false, why: problems.join('; ') } : { ok: true };
+
+  console.log(`sweep ${kind}: ${cases.length} labels`);
+  total += cases.length;
+
+  for (const { overrides, fallback } of cases) {
+    const name = Object.entries(overrides)
+      .map(([k, v]) => `${k} = ${typeof v === 'string' ? JSON.stringify(v) : v}`)
+      .join(', ');
+    let result = attempt(overrides);
+    if (result.refused && fallback) {
+      const first = result.refused;
+      result = attempt({ ...overrides, ...sweepFallback });
+      if (result.ok) {
+        fellBack++;
+        console.log(`  ok    ${name || 'defaults'}  (with the least text: ${first})`);
+        continue;
+      }
+    }
+    if (result.ok) {
+      console.log(`  ok    ${name || 'defaults'}`);
+    } else {
+      failed++;
+      console.log(`  FAIL  ${name || 'defaults'}\n        ${result.refused ?? result.why}`);
+    }
+  }
+
+  /** Builds the label with `overrides` and checks each of its bodies. */
+  function attempt(overrides) {
+    let built;
+    try {
+      built = label.design({ ...defaults, ...overrides });
+    } catch (error) {
+      if (error instanceof DesignError) return { ok: false, refused: error.message };
+      return { ok: false, why: String(error) };
+    }
+    const problems = [];
+    for (const body of built.bodies) {
+      const which = body.id;
+      try {
+        const shape = body.build();
+        const solids = getSolids(shape);
+        // The label's own body is one piece; its text is a solid per outline.
+        if (body.filament === 'body' && solids.length !== 1) problems.push(`${which}: ${solids.length} solids`);
+        if (!isValid(shape) || solids.some((s) => !isValid(s))) problems.push(`${which}: not a valid solid`);
+        const measured = { volume: unwrap(measureVolume(shape)), bounds: getBounds(shape) };
+        for (const a of evaluateExpected(body.expected, measured)) {
+          if (!a.passed) problems.push(`${which} ${a.name}: expected ${round(a.expected)}, got ${round(a.actual)}`);
+        }
+      } catch (error) {
+        if (error instanceof DesignError) return { ok: false, refused: error.message };
+        problems.push(`${which}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return problems.length ? { ok: false, why: problems.join('; ') } : { ok: true };
+  }
 }
 
 function round(v) {
@@ -162,7 +182,7 @@ for (const info of fonts) {
 }
 
 if (failed) {
-  console.error(`sweep: ${failed} of ${cases.length} labels failed`);
+  console.error(`sweep: ${failed} of ${total} labels, or typefaces, failed`);
   process.exit(1);
 }
 console.log(

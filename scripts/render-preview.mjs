@@ -3,7 +3,7 @@
 // it in headless Chrome, waits for the label to build, and screenshots the
 // preview, so the picture is the generator's own two-colour preview.
 //
-//   node scripts/render-preview.mjs [--out=media/label.png] [--hash=text=M4%20SCREWS]
+//   node scripts/render-preview.mjs [--out=media/label.png] [--hash=text=M4%20SCREWS | --hash=keyring]
 //
 // Needs Puppeteer's browser (`npx puppeteer browsers install chrome`), or
 // Google Chrome installed.
