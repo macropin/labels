@@ -2,10 +2,10 @@
 
 [← Development](development.md)
 
-The [STL generator](https://macropin.github.io/drawerlabels/) is a static site, in [web/](../web). You type the label's text, change its dimensions, preview it in 3D and download the label and its text as two STL files, or both in one STEP. It builds the label in your browser from the same [src/label.ts](../src/label.ts), on the same kernel, as `make verify`. There's no server, and nothing is uploaded.
+The [STL generator](https://macropin.github.io/labels/) is a static site, in [web/](../web). You type the label's text, change its dimensions, preview it in 3D and download the label and its text as two STL files, or both in one STEP. It builds the label in your browser from the same [src/label.ts](../src/label.ts), on the same kernel, as `make verify`. There's no server, and nothing is uploaded.
 
 ```bash
-make web        # http://localhost:5173/drawerlabels/, rebuilding on save
+make web        # http://localhost:5173/labels/, rebuilding on save
 make web-build  # type-check, then build web/dist as GitHub Pages serves it
 make sweep      # build the label at the limits of everything the generator lets you change
 ```
@@ -122,7 +122,7 @@ The page itself uses no UI framework or CSS library: plain TypeScript and CSS, w
 
 [.github/workflows/pages.yml](../.github/workflows/pages.yml) runs `make verify`, `make sweep` and `make web-build` on every push to `main`, then deploys `web/dist` to GitHub Pages. It needs setting up once, in the repository's Settings → Pages → Build and deployment: set Source to **GitHub Actions**.
 
-The site is built for `/drawerlabels/`. The workflow passes the path Pages reports in `BASE_PATH`, so a custom domain or a fork under another name works too.
+The site is built for `/labels/`. The workflow passes the path Pages reports in `BASE_PATH`, so a custom domain or a fork under another name works too.
 
 ## Known issues
 

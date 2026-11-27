@@ -78,4 +78,4 @@ Some of D-DIN's composite glyphs carry zero-length pieces in their outlines: Å'
 
 ## STL generator
 
-[web/](../web) is the STL generator, published at <https://macropin.github.io/drawerlabels/>. It builds the label in the browser from [src/label.ts](../src/label.ts). [STL generator](stl-generator.md) describes what it lets you change, how it works, and publishing.
+[web/](../web) is the STL generator, published at <https://macropin.github.io/labels/>. It builds the label in the browser from [src/label.ts](../src/label.ts). [STL generator](stl-generator.md) describes what it lets you change, how it works, and publishing.

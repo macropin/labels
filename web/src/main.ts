@@ -655,7 +655,7 @@ const format = (v: number) => String(Math.round(v * 1000) / 1000);
 // Colours: for the preview and the STEP file only, so kept in this browser
 // ---------------------------------------------------------------------------
 
-const COLOURS = 'drawerlabels:colours';
+const COLOURS = 'labels:colours';
 
 function loadColours(): void {
   try {

@@ -1,6 +1,6 @@
 # Verifies both bodies of the label, builds it at every limit the web generator
 # offers, then builds the generator and publishes it to GitHub Pages:
-# https://macropin.github.io/drawerlabels/
+# https://macropin.github.io/labels/
 #
 # One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
 
@@ -50,7 +50,7 @@ jobs:
       - name: Build the generator
         run: make web-build
         env:
-          # "/drawerlabels/" here, or "/" behind a custom domain.
+          # "/labels/" here, or "/" behind a custom domain.
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
 
       - uses: actions/upload-pages-artifact@v5

@@ -2,7 +2,7 @@
 
 3D-printable labels that clip over the top edge of a drawer front, with the wording inlaid flush in a second colour. Nothing is glued or screwed on: the label hangs on the board and lifts off again.
 
-**[Open the STL generator](https://macropin.github.io/drawerlabels/)** to type your text, fit the clip to your drawer, preview it in 3D and download the label and its text as two STL files, all in your browser.
+**[Open the STL generator](https://macropin.github.io/labels/)** to type your text, fit the clip to your drawer, preview it in 3D and download the label and its text as two STL files, all in your browser.
 
 ![A drawer label reading M4 SCREWS: black text inlaid in a pale grey U-shaped clip](media/label.png)
 
@@ -47,7 +47,7 @@ Push the label down over the top edge of the drawer front, the short leg on the 
 
 ## Getting the files
 
-The quickest way is the [STL generator](https://macropin.github.io/drawerlabels/). Its links keep your settings, so a link to a label brings it back to make another.
+The quickest way is the [STL generator](https://macropin.github.io/labels/). Its links keep your settings, so a link to a label brings it back to make another.
 
 The labels are code, so the files can also be built from source. This needs Node 24+ (`brew install node`).
 

@@ -1,4 +1,4 @@
-# drawerlabels — 3D-printable drawer labels, with inlaid text.
+# labels — 3D-printable drawer labels, with inlaid text.
 #
 # The label is src/label.ts; it builds as two bodies, each with a
 # src/<name>.brep.ts entry for the brepjs CLI: label-body (the clip) and
@@ -17,7 +17,7 @@ PREVIEW_WIDTH := 760
 
 ## help: list the available targets and parts
 help:
-	@echo "drawerlabels — make targets:"
+	@echo "labels — make targets:"
 	@echo
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk -F': ' '{printf "  \033[1m%-10s\033[0m %s\n", $$1, $$2}'
 	@echo
@@ -82,7 +82,7 @@ preview: node_modules
 sweep: node_modules
 	node scripts/sweep-params.mjs
 
-## web: run the web generator locally at http://localhost:5173/drawerlabels/
+## web: run the web generator locally at http://localhost:5173/labels/
 web: node_modules
 	npx vite web
 
